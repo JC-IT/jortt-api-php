@@ -4,6 +4,7 @@ namespace JCIT\jortt;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
@@ -32,6 +33,16 @@ class JorttApiClient
     const HTTP_DELETE = 'DELETE';
     const HTTP_PATCH = 'PATCH';
     const HTTP_PUT = 'PUT';
+
+    /**
+     * @var string
+     */
+    protected $apiEndpoint = self::API_ENDPOINT;
+
+    /**
+     * @var string
+     */
+    protected $accessToken;
 
     /**
      * @var ClientInterface
@@ -99,21 +110,36 @@ class JorttApiClient
      */
     public function performHttpCall($httpMethod, $apiMethod, $httpBody = null)
     {
-        $url = $this->apiEndpoint . "/" . $this->apiVersion . "/" . $apiMethod;
+        $url = $this->apiEndpoint . "/" . $apiMethod;
 
         return $this->performHttpCallToFullUrl($httpMethod, $url, $httpBody);
     }
 
+    /**
+     * @param string $httpMethod
+     * @param string $url
+     * @param string|null $httpBody
+     *
+     * @return \stdClass|null
+     * @throws ApiException
+     */
     public function performHttpCallToFullUrl($httpMethod, $url, $httpBody = null)
     {
-        $header = [];
+        if (empty($this->apiKey)) {
+            throw new ApiException("You have not set an access token. Please use setAccessToken() to set the API key.");
+        }
+
+        $headers = [
+            'Accept' => "application/json",
+            'Authorization' => "Bearer {$this->accessToken}",
+        ];
 
         $request = new Request($httpMethod, $url, $headers, $httpBody);
 
         try {
             $response = $this->httpClient->send($request, ['http_errors' => false]);
             $this->lastResponse = $response;
-        } catch (RequestException $e) {
+        } catch (GuzzleException $e) {
             throw ApiException::createFromGuzzleException($e);
         }
 
@@ -122,6 +148,16 @@ class JorttApiClient
         }
 
         return $this->parseResponseBody($response);
+    }
+
+    /**
+     * @param string $accessToken
+     * @return JorttApiClient $this
+     */
+    public function setAccessToken($accessToken)
+    {
+        $this->accessToken = $accessToken;
+        return $this;
     }
 
     /**

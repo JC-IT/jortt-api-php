@@ -2,8 +2,8 @@
 
 namespace JCIT\jortt\exceptions;
 
-use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Psr7\Response;
+use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Throwable;
 
@@ -27,7 +27,7 @@ class ApiException extends \Exception
      * @param string $message
      * @param int $code
      * @param string|null $field
-     * @param Response|null $response
+     * @param ResponseInterface|null $response
      * @param Throwable|null $previous
      * @throws ApiException
      */
@@ -35,8 +35,9 @@ class ApiException extends \Exception
         $message = "",
         $code = 0,
         $field = null,
-        Response $response = null,
-        Throwable $previous = null
+        RequestInterface $request = null,
+        ResponseInterface $response = null,
+        $previous = null
     )
     {
         if (!empty($field)) {
@@ -46,13 +47,14 @@ class ApiException extends \Exception
 
         if (!empty($response)) {
             $this->response = $response;
+        }
 
-            $object = static::parseResponseBody($this->response);
+        $this->request = $request;
+        if ($request) {
+            $requestBody = $request->getBody()->__toString();
 
-            if(isset($object->_links)) {
-                foreach ($object->_links as $key => $value) {
-                    $this->links[$key] = $value;
-                }
+            if ($requestBody) {
+                $message .= ". Request body: {$requestBody}";
             }
         }
 
@@ -60,21 +62,25 @@ class ApiException extends \Exception
     }
 
     /**
-     * @param RequestException $guzzleException
-     * @param Throwable $previous
+     * @param $guzzleException
+     * @param null $request
+     * @param null $previous
      * @return ApiException
      * @throws ApiException
      */
-    public static function createFromGuzzleException($guzzleException, Throwable $previous = null)
-    {
+    public static function createFromGuzzleException(
+        $guzzleException,
+        $request = null,
+        $previous = null
+    ) {
         // Not all Guzzle Exceptions implement hasResponse() / getResponse()
         if(method_exists($guzzleException, 'hasResponse') && method_exists($guzzleException, 'getResponse')) {
             if($guzzleException->hasResponse()) {
-                return static::createFromResponse($guzzleException->getResponse());
+                return static::createFromResponse($guzzleException->getResponse(), $request, $previous);
             }
         }
 
-        return new static($guzzleException->getMessage(), $guzzleException->getCode(), null, $previous);
+        return new self($guzzleException->getMessage(), $guzzleException->getCode(), null, $request, null, $previous);
     }
 
     /**
@@ -83,7 +89,7 @@ class ApiException extends \Exception
      * @return ApiException
      * @throws ApiException
      */
-    public static function createFromResponse($response, Throwable $previous = null)
+    public static function createFromResponse(ResponseInterface $response, RequestInterface $request = null, $previous = null)
     {
         $object = static::parseResponseBody($response);
 
@@ -92,10 +98,11 @@ class ApiException extends \Exception
             $field = $object->field;
         }
 
-        return new static(
-            "Error executing API call ({$object->status}: {$object->title}): {$object->message}",
+        return new self(
+            "Error executing API call ({$object->status}: {$object->title}): {$object->detail}",
             $response->getStatusCode(),
             $field,
+            $request,
             $response,
             $previous
         );
