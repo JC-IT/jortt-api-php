@@ -30,7 +30,7 @@ class Jortt extends AbstractProvider
 	 *
 	 * @const string
 	 */
-	const JORTT_WEB_URL = 'https://app.jort.nl';
+	const JORTT_WEB_URL = 'https://app.jortt.nl';
 
 	/**
 	 * Shortcuts to the available Jortt scopes.
@@ -104,7 +104,7 @@ class Jortt extends AbstractProvider
 	 */
 	public function getBaseAccessTokenUrl (array $params)
 	{
-		return $this->jorttWebUrl . '/oauth/token';
+		return $this->jorttWebUrl . '/oauth-provider/oauth/token';
 	}
 
 	/**
@@ -124,9 +124,13 @@ class Jortt extends AbstractProvider
 	 *
 	 * @return string[]
 	 */
-	protected function getDefaultScopes ()
+	public function getDefaultScopes ()
 	{
 		return [
+		    self::SCOPE_CUSTOMERS_READ,
+            self::SCOPE_CUSTOMERS_WRITE,
+            self::SCOPE_INVOICES_READ,
+            self::SCOPE_INVOICES_WRITE,
 			self::SCOPE_ORGANIZATIONS_READ,
 		];
 	}
@@ -188,4 +192,19 @@ class Jortt extends AbstractProvider
 	{
         throw new NotSupportedException('Jortt does not have a resource owner endpoint.');
 	}
+
+    /**
+     * @param mixed $grant
+     * @param array $options
+     * @return AccessToken|\League\OAuth2\Client\Token\AccessTokenInterface
+     * @throws IdentityProviderException
+     */
+	public function getAccessToken($grant, array $options = [])
+    {
+        if (empty($options['scope']) && $grant === 'client_credentials') {
+            $options['scope'] = implode($this->getScopeSeparator(), $this->getDefaultScopes());
+        }
+
+        return parent::getAccessToken($grant, $options);
+    }
 }

@@ -9,6 +9,9 @@ use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Psr7\Request;
 use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\RequestOptions;
+use JCIT\jortt\endpoints\CustomerEndpoint;
+use JCIT\jortt\endpoints\InvoiceEndpoint;
+use JCIT\jortt\endpoints\LedgerAccountEndpoint;
 use JCIT\jortt\exceptions\ApiException;
 use Psr\Http\Message\ResponseInterface;
 
@@ -37,12 +40,27 @@ class JorttApiClient
     /**
      * @var string
      */
-    protected $apiEndpoint = self::API_ENDPOINT;
+    protected $accessToken;
 
     /**
      * @var string
      */
-    protected $accessToken;
+    protected $apiEndpoint = self::API_ENDPOINT;
+
+    /**
+     * @var CustomerEndpoint
+     */
+    public $customers;
+
+    /**
+     * @var InvoiceEndpoint
+     */
+    public $invoices;
+
+    /**
+     * @var LedgerAccountEndpoint
+     */
+    public $ledgerAccounts;
 
     /**
      * @var ClientInterface
@@ -71,7 +89,9 @@ class JorttApiClient
 
     protected function initializeEndpoints(): void
     {
-
+        $this->customers = new CustomerEndpoint($this);
+        $this->invoices = new InvoiceEndpoint($this);
+        $this->ledgerAccounts = new LedgerAccountEndpoint($this);
     }
 
     /**
@@ -83,6 +103,10 @@ class JorttApiClient
      */
     private function parseResponseBody(ResponseInterface $response)
     {
+        if ($response->getStatusCode() === 204) {
+            return new \stdClass();
+        }
+
         $body = (string) $response->getBody();
         if (empty($body)) {
             throw new ApiException("No response body found.");
@@ -125,13 +149,14 @@ class JorttApiClient
      */
     public function performHttpCallToFullUrl($httpMethod, $url, $httpBody = null)
     {
-        if (empty($this->apiKey)) {
+        if (empty($this->accessToken)) {
             throw new ApiException("You have not set an access token. Please use setAccessToken() to set the API key.");
         }
 
         $headers = [
             'Accept' => "application/json",
             'Authorization' => "Bearer {$this->accessToken}",
+            'Content-Type' => "application/json",
         ];
 
         $request = new Request($httpMethod, $url, $headers, $httpBody);

@@ -33,11 +33,6 @@ abstract class EndpointAbstract
     protected $resourcePath;
 
     /**
-     * @var bool
-     */
-    protected $resourcePathPluralize = true;
-
-    /**
      * @var string|null
      */
     protected $parentId;
@@ -87,7 +82,7 @@ abstract class EndpointAbstract
             $this->parseRequestBody($body)
         );
 
-        $result = $result->{$this->getResultResourcePath(false)};
+        $result = $result->data;
 
         return ResourceFactory::createFromApiResult($result, $this->getResourceObject());
     }
@@ -106,7 +101,7 @@ abstract class EndpointAbstract
             $this->parseRequestBody($body)
         );
 
-        $result = $result->{$this->getResultResourcePath(false)};
+        $result = $result->data;
 
         return ResourceFactory::createFromApiResult($result, $this->getResourceObject());
     }
@@ -114,20 +109,15 @@ abstract class EndpointAbstract
     /**
      * @param array $body
      * @param array $filters
-     * @return BaseResource
      * @throws ApiException
      */
-    protected function rest_put($id, array $body, array $filters)
+    protected function rest_put($id, array $body, array $filters): void
     {
-        $result = $this->client->performHttpCall(
+        $this->client->performHttpCall(
             self::REST_PUT,
             "{$this->getResourcePath()}/{$id}" . $this->buildQueryString($filters),
             $this->parseRequestBody($body)
         );
-
-        $result = $result->{$this->getResultResourcePath(false)};
-
-        return ResourceFactory::createFromApiResult($result, $this->getResourceObject());
     }
 
     /**
@@ -150,40 +140,30 @@ abstract class EndpointAbstract
             "{$this->getResourcePath()}/{$id}" . $this->buildQueryString($filters)
         );
 
-        $result = $result->{$this->getResultResourcePath(false)};
-
-        return ResourceFactory::createFromApiResult($result, $this->getResourceObject());
+        return ResourceFactory::createFromApiResult($result->data, $this->getResourceObject());
     }
 
     /**
-     * Sends a DELETE request to a single Molle API object.
+     * Sends a DELETE request to a single Jortt API object.
      *
      * @param string $id
      * @param array $body
      *
-     * @return BaseResource
      * @throws ApiException
      */
-    protected function rest_delete($id, array $body = [])
+    protected function rest_delete($id, array $body = []): void
     {
         if (empty($id)) {
             throw new ApiException("Invalid resource id.");
         }
 
         $id = urlencode($id);
-        $result = $this->client->performHttpCall(
+
+        $this->client->performHttpCall(
             self::REST_DELETE,
             "{$this->getResourcePath()}/{$id}",
             $this->parseRequestBody($body)
         );
-
-        if ($result === null) {
-            return null;
-        }
-
-        $result = $result->{$this->getResultResourcePath(false)};
-
-        return ResourceFactory::createFromApiResult($result, $this->getResourceObject());
     }
 
     /**
@@ -205,9 +185,9 @@ abstract class EndpointAbstract
         $result = $this->client->performHttpCall(self::REST_LIST, $apiPath);
 
         /** @var BaseCollection $collection */
-        $collection = $this->getResourceCollectionObject($result->pagination ?? null);
+        $collection = $this->getResourceCollectionObject(count($result->data), $result->_links ?? new \stdClass());
 
-        foreach ($result->{$this->getResultResourcePath()} as $dataResult) {
+        foreach ($result->data as $dataResult) {
             $collection[] = ResourceFactory::createFromApiResult($dataResult, $this->getResourceObject());
         }
 
@@ -245,16 +225,7 @@ abstract class EndpointAbstract
 //            return "$parentResource/{$this->parentId}/$childResource";
 //        }
 
-        return $this->resourcePath . (($pluralize ?? $this->resourcePathPluralize) ? 's' : '');
-    }
-
-    /**
-     * @param null $pluralize
-     * @return string
-     */
-    public function getResultResourcePath($pluralize = null)
-    {
-        return $this->getResourcePath($pluralize);
+        return $this->resourcePath;
     }
 
     /**

@@ -2,7 +2,9 @@
 
 namespace JCIT\jortt\resources;
 
-use JCIT\jortt\endpoints\EndpointAbstract;
+use JCIT\jortt\exceptions\ApiException;
+use JCIT\jortt\JorttApiClient;
+use stdClass;
 
 /**
  * Class CursorCollection
@@ -11,26 +13,21 @@ use JCIT\jortt\endpoints\EndpointAbstract;
 abstract class CursorCollection extends BaseCollection
 {
     /**
-     * @var EndpointAbstract
+     * @var JorttApiClient
      */
-    protected $endpoint;
+    protected $client;
 
     /**
-     * @var array
+     * CursorCollection constructor.
+     * @param JorttApiClient $client
+     * @param $count
+     * @param $_links
      */
-    protected $filters;
-
-    /**
-     * @param \stdClass $_pagination
-     * @param EndpointAbstract $endpoint
-     * @param array $filters
-     */
-    final public function __construct($_pagination, EndpointAbstract $endpoint, $filters = [])
+    final public function __construct(JorttApiClient $client, $count, $_links)
     {
-        parent::__construct($_pagination);
+        parent::__construct($count, $_links);
 
-        $this->endpoint = $endpoint;
-        $this->filters = $filters;
+        $this->client = $client;
     }
 
     /**
@@ -42,28 +39,46 @@ abstract class CursorCollection extends BaseCollection
      * Return the next set of resources when available
      *
      * @return CursorCollection|null
+     * @throws ApiException
      */
     final public function next()
     {
-        if (!$this->hasNext() || !method_exists($this->endpoint, 'list')) {
+        if (!$this->hasNext()) {
             return null;
         }
 
-        return $this->endpoint->list($this->_pagination->page + 1, $this->_pagination->per_page, $this->filters);
+        $result = $this->client->performHttpCallToFullUrl(JorttApiClient::HTTP_GET, $this->_links->next->href);
+
+        $collection = new static($this->client, $result->count, $result->_links);
+
+        foreach ($result->data as $dataResult) {
+            $collection[] = ResourceFactory::createFromApiResult($dataResult, $this->createResourceObject());
+        }
+
+        return $collection;
     }
 
     /**
      * Return the previous set of resources when available
      *
      * @return CursorCollection|null
+     * @throws \Mollie\Api\Exceptions\ApiException
      */
     final public function previous()
     {
-        if (!$this->hasPrevious() || !method_exists($this->endpoint, 'list')) {
+        if (! $this->hasPrevious()) {
             return null;
         }
 
-        return $this->endpoint->list($this->_pagination->page - 1, $this->_pagination->per_page, $this->filters);
+        $result = $this->client->performHttpCallToFullUrl(JorttApiClient::HTTP_GET, $this->_links->previous->href);
+
+        $collection = new static($this->client, $result->count, $result->_links);
+
+        foreach ($result->data as $dataResult) {
+            $collection[] = ResourceFactory::createFromApiResult($dataResult, $this->createResourceObject());
+        }
+
+        return $collection;
     }
 
     /**
@@ -73,7 +88,7 @@ abstract class CursorCollection extends BaseCollection
      */
     public function hasNext()
     {
-        return isset($this->_pagination) && $this->_pagination->page < $this->_pagination->total_pages;
+        return isset($this->_links->next->href);
     }
 
     /**
@@ -83,6 +98,6 @@ abstract class CursorCollection extends BaseCollection
      */
     public function hasPrevious()
     {
-        return isset($this->_pagination) && $this->_pagination->page > 1;
+        return isset($this->_links->previous->href);
     }
 }

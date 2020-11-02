@@ -99,7 +99,7 @@ class ApiException extends \Exception
         }
 
         return new self(
-            "Error executing API call ({$object->status}: {$object->title}): {$object->detail}",
+            "Error executing API call ({$object->code}: {$object->key}): {$object->message}" . (!empty($object->details) ? json_encode($object->details) : ''),
             $response->getStatusCode(),
             $field,
             $request,
@@ -147,6 +147,6 @@ class ApiException extends \Exception
             throw new static("Unable to decode Jortt response: '{$body}'.");
         }
 
-        return $object->meta;
+        return $object->error;
     }
 }

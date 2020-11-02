@@ -13,10 +13,10 @@ abstract class CollectionEndpointAbstract extends EndpointAbstract
     /**
      * Get the collection object that is used by this API endpoint. Every API endpoint uses one type of collection object.
      *
-     * @param \stdClass|null $_pagination
-     * @param array $filters
+     * @param int $count
+     * @param \stdClass $_links
      *
-     * @return BaseCollection
+     * @return \Mollie\Api\Resources\BaseCollection
      */
-    abstract protected function getResourceCollectionObject($_pagination, $filters = []);
+    abstract protected function getResourceCollectionObject($count, $_links);
 }
