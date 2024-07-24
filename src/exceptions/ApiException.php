@@ -19,7 +19,12 @@ class ApiException extends \Exception
     protected $field;
 
     /**
-     * @var Response
+     * @var RequestInterface|null
+     */
+    protected $request;
+
+    /**
+     * @var Response|null
      */
     protected $response;
 
