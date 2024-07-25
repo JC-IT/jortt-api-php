@@ -15,6 +15,16 @@ use JCIT\jortt\types\invoice\Status;
 class Invoice extends BaseResource
 {
     /**
+     * @var string(datetime)
+     */
+    public $created_at;
+
+    /**
+     * @var string[]
+     */
+    public $credit_invoice_ids;
+
+    /**
      * @var string
      */
     public $customer_address_city;
@@ -55,14 +65,29 @@ class Invoice extends BaseResource
     public $customer_company_name;
 
     /**
+     * @var string
+     */
+    public $customer_id;
+
+    /**
      * @var boolean
      */
     public $customer_in_eu;
 
     /**
+     * @var boolean
+     */
+    public $customer_is_private;
+
+    /**
      * @var string
      */
     public $customer_mail_to;
+
+    /**
+     * @var string[]
+     */
+    public $customer_mail_cc_addresses;
 
     /**
      * @var string
@@ -110,6 +135,11 @@ class Invoice extends BaseResource
     public $invoice_delivery_period;
 
     /**
+     * @var string(date)
+     */
+    public $invoice_delivery_period_end;
+
+    /**
      * @var \stdClass
      */
     public $invoice_due_amount;
@@ -144,6 +174,11 @@ class Invoice extends BaseResource
      * @var \stdClass
      */
     public $invoice_total_incl_vat;
+
+    /**
+     * @var string
+     */
+    public $language;
 
     /**
      * @var string(date)
