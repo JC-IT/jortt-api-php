@@ -5,6 +5,9 @@ namespace JCIT\jortt\endpoints;
 use JCIT\jortt\exceptions\ApiException;
 use JCIT\jortt\resources\Customer;
 use JCIT\jortt\resources\CustomerCollection;
+use JCIT\jortt\resources\ResourceFactory;
+use JCIT\jortt\resources\VatPercentagesForCustomer;
+use yii\helpers\Json;
 
 /**
  * Class LiveStreamEndpoint
@@ -84,5 +87,15 @@ class CustomerEndpoint extends CollectionEndpointAbstract
     public function update(string $id, array $data = [], array $filters = []): void
     {
         $this->rest_put($id, $data, $filters);
+    }
+
+    public function vatPercentages(string $id): VatPercentagesForCustomer
+    {
+        $result = $this->client->performHttpCall(
+            self::REST_READ,
+            "{$this->getResourcePath()}/{$id}/vat-percentages",
+        );
+
+        return ResourceFactory::createFromApiResult($result->data, new VatPercentagesForCustomer($this->client));
     }
 }
