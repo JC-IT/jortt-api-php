@@ -76,7 +76,7 @@ class JorttApiClient
      * JorttApiClient constructor.
      * @param ClientInterface|null $httpClient
      */
-    public function __construct(ClientInterface $httpClient = null)
+    public function __construct(ClientInterface|null $httpClient = null)
     {
         $this->httpClient = $httpClient
             ? $httpClient

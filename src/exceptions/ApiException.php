@@ -40,8 +40,8 @@ class ApiException extends \Exception
         $message = "",
         $code = 0,
         $field = null,
-        RequestInterface $request = null,
-        ResponseInterface $response = null,
+        RequestInterface|null $request = null,
+        ResponseInterface|null $response = null,
         $previous = null
     )
     {
@@ -94,8 +94,11 @@ class ApiException extends \Exception
      * @return ApiException
      * @throws ApiException
      */
-    public static function createFromResponse(ResponseInterface $response, RequestInterface $request = null, $previous = null)
-    {
+    public static function createFromResponse(
+        ResponseInterface $response,
+        RequestInterface|null $request = null,
+        $previous = null
+    ) {
         $object = static::parseResponseBody($response);
 
         $field = null;
