@@ -8,6 +8,7 @@ use JCIT\jortt\auth\ClientCredentials;
 use JCIT\jortt\auth\Scope;
 use JCIT\jortt\exceptions\ApiException;
 use JCIT\jortt\JorttApiClient;
+use JCIT\jortt\resources\Invoice;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -95,6 +96,35 @@ class LiveTest extends TestCase
         $this->assertIsObject($read($this->client()));
     }
 
+    /**
+     * The PDF is made after the invoice has been sent
+     */
+    private function download(string $id): string
+    {
+        for ($attempt = 1;; $attempt++) {
+            try {
+                return $this->client()->invoices->download($id)->download_location;
+            } catch (ApiException $e) {
+                if (!$e->hasDetail('no_pdf') || $attempt === 15) {
+                    throw $e;
+                }
+                sleep(1);
+            }
+        }
+    }
+
+    private function waitUntilSent(string $id): Invoice
+    {
+        for ($attempt = 1; $attempt <= 15; $attempt++) {
+            $invoice = $this->client()->invoices->get($id);
+            if ($invoice->invoice_status === 'sent') {
+                return $invoice;
+            }
+            sleep(1);
+        }
+        $this->fail("The invoice {$id} has not been sent within 15 seconds.");
+    }
+
     public function testInvoice(): void
     {
         $client = $this->client();
@@ -125,6 +155,7 @@ class LiveTest extends TestCase
             $this->assertSame('draft', $draft->invoice_status);
             $this->assertSame('24.20', $draft->invoice_total_incl_vat?->value);
             $client->invoices->getNextPossibleNumber($draft->id);
+            $second = $client->invoices->create(['customer_id' => $customer->id, 'line_items' => $lines]);
             $client->invoices->delete($draft->id);
             try {
                 $client->invoices->get($draft->id);
@@ -134,17 +165,21 @@ class LiveTest extends TestCase
             }
 
             // Nothing is mailed with the method self
-            $invoice = $client->invoices->createAndSend([
+            $invoice = $client->invoices->send($second->id, ['send_method' => 'self']);
+            $this->assertSame('sent', $invoice->invoice_status);
+            $this->assertNotNull($invoice->invoice_number);
+            $this->assertStringStartsWith('https://', $this->download($invoice->id));
+
+            $created = $client->invoices->createAndSend([
                 'customer_id' => $customer->id,
                 'line_items' => $lines,
                 'payment_method' => 'already_paid',
                 'send_method' => 'self',
             ]);
-            $this->assertSame('sent', $invoice->invoice_status);
-            $this->assertNotNull($invoice->invoice_number);
-            $this->assertStringStartsWith('https://', $client->invoices->download($invoice->id)->download_location);
+            $this->assertNotNull($this->waitUntilSent($created->id)->invoice_number);
+
             $credit = $client->invoices->creditAndSend($invoice->id, ['send_method' => 'self']);
-            $this->assertSame($invoice->id, $credit->credited_invoice_id);
+            $this->assertSame($invoice->id, $this->waitUntilSent($credit->id)->credited_invoice_id);
         } finally {
             $client->customers->delete($customer->id);
         }

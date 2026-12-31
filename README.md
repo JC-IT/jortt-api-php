@@ -58,6 +58,8 @@ echo $jortt->invoices->download($invoice->id)->download_location;
   the documentation of every method.
 - The parameters have array shapes, so PHPStan reports missing and unknown fields.
 - Amounts are strings, to prevent rounding differences. Percentages are strings with a fraction: `0.21` is 21%.
+- `send` gives the invoice its number. `createAndSend` and `creditAndSend` return a draft without a number, since Jortt sends it
+  in the background: get the invoice until its `invoice_status` is `sent`.
 - An update replaces the whole record: Jortt clears the fields that are left out.
 
 ### Endpoints
