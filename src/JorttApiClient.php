@@ -1,197 +1,143 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JCIT\jortt;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\GuzzleException;
-use GuzzleHttp\Exception\RequestException;
 use GuzzleHttp\Psr7\Request;
-use GuzzleHttp\Psr7\Response;
 use GuzzleHttp\RequestOptions;
-use JCIT\jortt\endpoints\CustomerEndpoint;
-use JCIT\jortt\endpoints\InvoiceEndpoint;
-use JCIT\jortt\endpoints\LedgerAccountEndpoint;
+use JCIT\jortt\auth\AccessTokenProviderInterface;
 use JCIT\jortt\exceptions\ApiException;
+use JCIT\jortt\exceptions\ConnectionException;
+use JCIT\jortt\exceptions\UnexpectedResponseException;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * Class JorttApiClient
- * @package JCIT\jortt
+ * Client for v5 of the Jortt API.
+ *
+ * @see https://developer.jortt.nl
  */
-class JorttApiClient
+class JorttApiClient extends Endpoints
 {
-    /**
-     * Endpoint of the remote API.
-     */
-    const API_ENDPOINT = 'https://api.jortt.nl';
+    public const string BASE_URL = 'https://api.jortt.nl';
+    public const int TIMEOUT = 30;
+
+    private readonly ClientInterface $httpClient;
 
     /**
-     * Default response timeout (in seconds).
+     * @param AccessTokenProviderInterface|string $accessToken A provider gets a new token when it expires, a string is used as is.
+     * @param string|null $organizationId Only for credentials that do not belong to a single organization.
+     * @param int $maxRetries How often a request is sent again when Jortt refuses it because of its rate limit.
      */
-    const TIMEOUT = 30;
-
-    const HTTP_GET = 'GET';
-    const HTTP_POST = 'POST';
-    const HTTP_DELETE = 'DELETE';
-    const HTTP_PATCH = 'PATCH';
-    const HTTP_PUT = 'PUT';
-
-    /**
-     * @var string
-     */
-    protected $accessToken;
-
-    /**
-     * @var string
-     */
-    protected $apiEndpoint = self::API_ENDPOINT;
-
-    /**
-     * @var CustomerEndpoint
-     */
-    public $customers;
-
-    /**
-     * @var InvoiceEndpoint
-     */
-    public $invoices;
-
-    /**
-     * @var LedgerAccountEndpoint
-     */
-    public $ledgerAccounts;
-
-    /**
-     * @var ClientInterface
-     */
-    protected $httpClient;
-
-    /**
-     * @var Response
-     */
-    protected $lastResponse;
-
-    /**
-     * JorttApiClient constructor.
-     * @param ClientInterface|null $httpClient
-     */
-    public function __construct(ClientInterface|null $httpClient = null)
-    {
-        $this->httpClient = $httpClient
-            ? $httpClient
-            : new Client([
-                RequestOptions::TIMEOUT => self::TIMEOUT,
-            ]);
-
-        $this->initializeEndpoints();
-    }
-
-    protected function initializeEndpoints(): void
-    {
-        $this->customers = new CustomerEndpoint($this);
-        $this->invoices = new InvoiceEndpoint($this);
-        $this->ledgerAccounts = new LedgerAccountEndpoint($this);
+    public function __construct(
+        #[\SensitiveParameter]
+        private readonly AccessTokenProviderInterface|string $accessToken,
+        ?ClientInterface $httpClient = null,
+        private readonly ?string $organizationId = null,
+        private readonly string $baseUrl = self::BASE_URL,
+        private readonly int $maxRetries = 3,
+    ) {
+        $this->httpClient = $httpClient ?? new Client([RequestOptions::TIMEOUT => self::TIMEOUT]);
+        parent::__construct($this);
     }
 
     /**
-     * Parse the PSR-7 Response body
+     * Send a request to any endpoint, every endpoint has its own method as well.
      *
-     * @param ResponseInterface $response
-     * @return \stdClass|null
-     * @throws ApiException
+     * @param string $path Including the version, i.e. `/v5/invoices`
+     * @param array<string, scalar|list<scalar>|null> $query Null values are left out
+     * @param array<string, mixed>|null $body
+     * @return array<string, mixed> The decoded response, empty when the response has no content
+     *
+     * @throws ApiException When Jortt refuses the request
+     * @throws ConnectionException When Jortt cannot be reached
+     * @throws UnexpectedResponseException When the response is not valid JSON
      */
-    private function parseResponseBody(ResponseInterface $response)
+    public function request(string $method, string $path, array $query = [], ?array $body = null): array
     {
-        if ($response->getStatusCode() === 204) {
-            return new \stdClass();
-        }
-
-        $body = (string) $response->getBody();
-        if (empty($body)) {
-            throw new ApiException("No response body found.");
-        }
-
-        $object = @json_decode($body);
-
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            throw new ApiException("Unable to decode Jortt response: '{$body}'.");
-        }
+        $attempt = 0;
+        do {
+            $response = $this->send($method, $path . $this->buildQuery($query), $body);
+            // The request has not been handled, so it is safe to send it again
+            $retry = $response->getStatusCode() === 429 && $attempt < $this->maxRetries;
+            if ($retry) {
+                $this->wait(max(1, (int) $response->getHeaderLine('Retry-After'), 2 ** $attempt++));
+            }
+        } while ($retry);
 
         if ($response->getStatusCode() >= 400) {
-            throw ApiException::createFromResponse($response);
+            throw ApiException::fromResponse($response);
         }
 
-        return $object;
+        $content = (string) $response->getBody();
+        if ($content === '') {
+            return [];
+        }
+
+        $data = json_decode($content, true);
+        if (!is_array($data)) {
+            throw new UnexpectedResponseException("Jortt did not respond with valid JSON to {$method} {$path}.");
+        }
+
+        return $data;
     }
 
     /**
-     * @param $httpMethod
-     * @param $apiMethod
-     * @param null $httpBody
-     * @return mixed
-     * @throws ApiException
+     * @param array<string, scalar|list<scalar>|null> $query
      */
-    public function performHttpCall($httpMethod, $apiMethod, $httpBody = null)
+    private function buildQuery(array $query): string
     {
-        $url = $this->apiEndpoint . "/" . $apiMethod;
+        $parts = [];
+        foreach ($query as $name => $value) {
+            foreach (is_array($value) ? $value : [$value] as $item) {
+                if (!is_null($item)) {
+                    $item = is_bool($item) ? ($item ? 'true' : 'false') : (string) $item;
+                    $parts[] = rawurlencode($name) . '=' . rawurlencode($item);
+                }
+            }
+        }
 
-        return $this->performHttpCallToFullUrl($httpMethod, $url, $httpBody);
+        return $parts === [] ? '' : '?' . implode('&', $parts);
     }
 
     /**
-     * @param string $httpMethod
-     * @param string $url
-     * @param string|null $httpBody
-     *
-     * @return \stdClass|null
-     * @throws ApiException
+     * @param array<string, mixed>|null $body
      */
-    public function performHttpCallToFullUrl($httpMethod, $url, $httpBody = null)
+    private function send(string $method, string $uri, ?array $body): ResponseInterface
     {
-        if (empty($this->accessToken)) {
-            throw new ApiException("You have not set an access token. Please use setAccessToken() to set the API key.");
-        }
+        $token = $this->accessToken instanceof AccessTokenProviderInterface
+            ? $this->accessToken->getAccessToken()
+            : $this->accessToken;
 
         $headers = [
-            'Accept' => "application/json",
-            'Authorization' => "Bearer {$this->accessToken}",
-            'Content-Type' => "application/json",
+            'Accept' => 'application/json',
+            'Authorization' => "Bearer {$token}",
+            'User-Agent' => 'jc-it/jortt-api-php',
         ];
-
-        $request = new Request($httpMethod, $url, $headers, $httpBody);
+        if (!is_null($this->organizationId)) {
+            $headers['Organization-Id'] = $this->organizationId;
+        }
+        if (!is_null($body)) {
+            $headers['Content-Type'] = 'application/json';
+            // An empty array would be encoded as a list
+            $body = json_encode($body === [] ? new \stdClass() : $body, JSON_THROW_ON_ERROR);
+        }
 
         try {
-            $response = $this->httpClient->send($request, ['http_errors' => false]);
-            $this->lastResponse = $response;
+            return $this->httpClient->send(
+                new Request($method, rtrim($this->baseUrl, '/') . $uri, $headers, $body),
+                [RequestOptions::HTTP_ERRORS => false],
+            );
         } catch (GuzzleException $e) {
-            throw ApiException::createFromGuzzleException($e);
+            throw new ConnectionException("Could not connect to Jortt: {$e->getMessage()}", previous: $e);
         }
-
-        if (!$response) {
-            throw new ApiException("Did not receive API response.");
-        }
-
-        return $this->parseResponseBody($response);
     }
 
-    /**
-     * @param string $accessToken
-     * @return JorttApiClient $this
-     */
-    public function setAccessToken($accessToken)
+    protected function wait(int $seconds): void
     {
-        $this->accessToken = $accessToken;
-        return $this;
-    }
-
-    /**
-     * @param string $apiEndpoint
-     * @return $this
-     */
-    public function setApiEndpoint(string $apiEndpoint): JorttApiClient
-    {
-        $this->apiEndpoint = rtrim(trim($apiEndpoint), '/');
-        return $this;
+        sleep($seconds);
     }
 }

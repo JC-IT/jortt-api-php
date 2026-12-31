@@ -1,0 +1,23 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use JCIT\jortt\generator\Generator;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+$root = dirname(__DIR__);
+$files = (new Generator((string) file_get_contents("{$root}/spec/openapi.json")))->generate();
+
+// Remove the classes of schemas and tags that no longer exist
+foreach (glob("{$root}/src/{,*/}*.php", GLOB_BRACE) ?: [] as $file) {
+    if (str_contains((string) file_get_contents($file), Generator::MARKER)) {
+        unlink($file);
+    }
+}
+foreach ($files as $path => $content) {
+    file_put_contents("{$root}/src/{$path}", $content);
+}
+
+echo 'Generated ' . count($files) . ' files' . PHP_EOL;

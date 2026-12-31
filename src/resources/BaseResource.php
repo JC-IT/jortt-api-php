@@ -1,25 +1,33 @@
 <?php
 
+declare(strict_types=1);
+
 namespace JCIT\jortt\resources;
 
-use JCIT\jortt\JorttApiClient;
-
 /**
- * Class BaseResource
- * @package JCIT\jortt\resources
+ * The properties have the names of the API. Fields that are not known by this version of the package are ignored.
  */
-abstract class BaseResource
+abstract readonly class BaseResource implements \JsonSerializable
 {
     /**
-     * @var JorttApiClient
+     * @param array<string, mixed> $data
      */
-    protected $client;
+    abstract public static function fromArray(array $data): static;
 
     /**
-     * @param $client
+     * @param array<array<string, mixed>> $items
+     * @return list<static>
      */
-    public function __construct(JorttApiClient $client)
+    public static function fromList(array $items): array
     {
-        $this->client = $client;
+        return array_map(static::fromArray(...), array_values($items));
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function jsonSerialize(): array
+    {
+        return get_object_vars($this);
     }
 }

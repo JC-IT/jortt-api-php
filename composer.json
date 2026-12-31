@@ -1,33 +1,51 @@
 {
     "name": "jc-it/jortt-api-php",
-    "description": "Jortt API client for PHP",
+    "description": "PHP client for the Jortt bookkeeping and invoicing API (v5)",
+    "keywords": ["jortt", "api", "client", "bookkeeping", "invoicing", "boekhouden", "facturen", "oauth2"],
     "type": "library",
-    "require": {
-        "php": ">=7.1.0",
-
-        "ext-curl": "*",
-        "ext-json": "*",
-        "ext-openssl": "*",
-
-        "league/oauth2-client": "^2.5.0",
-        "guzzlehttp/guzzle": "^7.2"
-    },
     "license": "MIT",
     "authors": [
         {
             "name": "Joey Claessen",
-            "email": "joey_claessen@hotmail.com"
+            "email": "joey_claessen@hotmail.com",
+            "role": "Maintainer"
         }
     ],
-    "repositories": [
-        {
-            "type": "composer",
-            "url": "https://asset-packagist.org"
-        }
-    ],
+    "require": {
+        "php": ">=8.3",
+        "ext-json": "*",
+        "guzzlehttp/guzzle": "^7.8",
+        "guzzlehttp/psr7": "^2.6",
+        "league/oauth2-client": "^2.7",
+        "psr/http-message": "^1.1 || ^2.0"
+    },
+    "require-dev": {
+        "opis/json-schema": "^2.4",
+        "phpstan/phpstan": "^2.0",
+        "phpunit/phpunit": "^12.0",
+        "squizlabs/php_codesniffer": "^3.12 || ^4.0"
+    },
     "autoload": {
         "psr-4": {
-            "JCIT\\jortt\\": ["src/"]
+            "JCIT\\jortt\\": "src/"
         }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "JCIT\\jortt\\generator\\": "generator/",
+            "JCIT\\jortt\\tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "generate": "php bin/generate",
+        "update-spec": [
+            "curl --fail --silent --show-error --location --output spec/openapi.json https://api.jortt.nl/docs/openapi",
+            "@generate"
+        ],
+        "lint": "phpcs",
+        "lint-fix": "phpcbf",
+        "analyse": "phpstan analyse --memory-limit=1G",
+        "test": "phpunit --testsuite unit",
+        "test-live": "phpunit --testsuite live"
     }
 }
