@@ -1,7 +1,7 @@
 # Jortt API client for PHP
 
-[![Build status](https://github.com/JC-IT/jortt-api-php/actions/workflows/ci.yaml/badge.svg?branch=master)](https://github.com/JC-IT/jortt-api-php/actions/workflows/ci.yaml?query=branch%3Amaster)
-[![Code coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FJC-IT%2Fjortt-api-php%2Fbadges%2Fcoverage.json)](https://github.com/JC-IT/jortt-api-php/actions/workflows/ci.yaml?query=branch%3Amaster)
+[![Build status](https://github.com/JC-IT/jortt-api-php/actions/workflows/ci.yaml/badge.svg?branch=2.x)](https://github.com/JC-IT/jortt-api-php/actions/workflows/ci.yaml?query=branch%3A2.x)
+[![Code coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FJC-IT%2Fjortt-api-php%2Fbadges%2Fcoverage.json)](https://github.com/JC-IT/jortt-api-php/actions/workflows/ci.yaml?query=branch%3A2.x)
 [![Latest version](https://img.shields.io/packagist/v/jc-it/jortt-api-php)](https://packagist.org/packages/jc-it/jortt-api-php)
 [![PHP version](https://img.shields.io/packagist/dependency-v/jc-it/jortt-api-php/php)](https://packagist.org/packages/jc-it/jortt-api-php)
 [![License](https://img.shields.io/packagist/l/jc-it/jortt-api-php)](LICENSE)

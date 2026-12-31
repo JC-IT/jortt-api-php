@@ -58,7 +58,7 @@ jobs:
           path: badges
   badges:
     name: Publish badges
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/2.x'
     needs: test
     runs-on: ubuntu-latest
     permissions:
