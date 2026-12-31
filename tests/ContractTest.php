@@ -149,7 +149,7 @@ class ContractTest extends TestCase
         }
 
         $generated = array_filter(
-            glob("{$source}/{,*/}*.php", GLOB_BRACE) ?: [],
+            [...glob("{$source}/*.php") ?: [], ...glob("{$source}/*/*.php") ?: []],
             fn (string $file): bool => str_contains((string) file_get_contents($file), Generator::MARKER),
         );
         $this->assertCount(count($files), $generated, 'There are generated files that are no longer needed, run `composer generate`.');
