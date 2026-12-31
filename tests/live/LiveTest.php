@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
  * Creates customers and invoices in a real administration, so only use a separate account for this. Requires:
  * - JORTT_CLIENT_ID and JORTT_CLIENT_SECRET
  * - JORTT_TEST_COMPANY: the exact company name of the test account, to prevent running it in another administration
+ * - JORTT_SCOPES: the scopes of the application, `invoicing:admin` by default. Reads that need another scope are skipped.
  */
 class LiveTest extends TestCase
 {
@@ -35,13 +36,8 @@ class LiveTest extends TestCase
             $this->markTestSkipped('JORTT_CLIENT_ID, JORTT_CLIENT_SECRET and JORTT_TEST_COMPANY are required.');
         }
 
-        $client = new JorttApiClient(new ClientCredentials($id, $secret, [
-            Scope::AccountRead,
-            Scope::BookkeepingRead,
-            Scope::HoursAndProjectsRead,
-            Scope::InboxRead,
-            Scope::InvoicingAdmin,
-        ]));
+        $scopes = array_map(Scope::from(...), explode(' ', getenv('JORTT_SCOPES') ?: Scope::InvoicingAdmin->value));
+        $client = new JorttApiClient(new ClientCredentials($id, $secret, $scopes));
         $actual = $client->organizations->getCurrent()->company_name;
         if ($actual !== $company) {
             $this->fail("Connected to \"{$actual}\" instead of the test account, nothing has been changed.");
@@ -93,7 +89,14 @@ class LiveTest extends TestCase
     #[DataProvider('reads')]
     public function testRead(\Closure $read): void
     {
-        $this->assertIsObject($read($this->client()));
+        try {
+            $this->assertIsObject($read($this->client()));
+        } catch (ApiException $e) {
+            if ($e->errorKey !== 'scopes.insufficient') {
+                throw $e;
+            }
+            $this->markTestSkipped('The application does not have the scope.');
+        }
     }
 
     /**
